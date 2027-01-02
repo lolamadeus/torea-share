@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#151021">
+<title>Torea clips</title>
+<link rel="icon" href="logo.png">
+<style>
+/* VOICE: a quiet tool for one person on a phone; big thumbs, nothing to read twice.
+   IDEA: a stack of film cards fresh from the game, each ready to hand to TikTok.
+   PICTURE: the clip itself, poster frame first, playable in place.
+   COLOUR and TYPE: Torea's night violet ground, ice-blue accent, warm white text; Montserrat.
+   LAYOUT: one column of cards; actions are full-width buttons under the thumb. */
+:root{--bg:#151021;--card:#211a33;--line:#3a3054;--ink:#f3eefc;--mute:#a99fc0;--acc:#8fd6ff;--acc-ink:#0d1b26;--good:#7fe0a6}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Montserrat,system-ui,sans-serif;overflow-x:clip;padding-bottom:env(safe-area-inset-bottom)}
+header{display:flex;align-items:center;gap:14px;padding:18px 16px 6px}
+header img{height:44px;width:auto}
+header p{margin:0;color:var(--mute);font-size:14px}
+main{display:grid;gap:18px;padding:12px 12px 28px;max-width:560px;margin:0 auto}
+.card{background:var(--card);border:1px solid var(--line);border-radius:18px;overflow:hidden}
+.card.done{opacity:.62}
+video{display:block;width:100%;height:50vh;object-fit:contain;background:#000}
+.body{padding:14px 14px 16px;display:grid;gap:12px}
+h2{margin:0;font-size:19px;line-height:1.2;text-wrap:balance}
+.meta{color:var(--mute);font-size:13px}
+.txt{background:#171226;border:1px solid var(--line);border-radius:12px;padding:10px 12px;display:grid;gap:6px}
+.txt .lab{font-size:13px;color:var(--mute);display:flex;justify-content:space-between;align-items:center}
+.txt .val{white-space:pre-wrap;overflow-wrap:anywhere}
+button,.btn{font:inherit;font-weight:700;border-radius:12px;border:0;min-height:48px;padding:0 16px;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:8px;text-decoration:none;color:var(--ink);background:#2d2445;width:100%}
+button:focus-visible,.btn:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+.primary{background:var(--acc);color:var(--acc-ink);font-size:17px;min-height:56px}
+.primary[disabled]{opacity:.8}
+.copy{width:auto;min-height:36px;padding:0 12px;font-size:13px;background:#2d2445}
+.row{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.bar{height:6px;border-radius:3px;background:#2d2445;overflow:hidden;display:none}
+.bar i{display:block;height:100%;width:0;background:var(--acc);transition:width .2s}
+.loading .bar{display:block}
+.tick{color:var(--good);font-weight:700}
+.how{max-width:560px;margin:0 auto;padding:0 18px 30px;color:var(--mute);font-size:14px}
+.how ol{padding-left:20px;margin:6px 0}
+.empty{color:var(--mute);text-align:center;padding:40px 0}
+#toast{position:fixed;left:50%;bottom:calc(18px + env(safe-area-inset-bottom));transform:translateX(-50%);background:#000c;color:#fff;padding:10px 16px;border-radius:999px;font-size:14px;opacity:0;transition:opacity .2s;pointer-events:none}
+#toast.on{opacity:1}
+@media (prefers-reduced-motion:reduce){.bar i{transition:none}}
+</style>
+</head>
+<body>
+<header><img src="logo.png" alt="Torea"><p id="sub">Clips ready to post</p></header>
+<main id="list"><p class="empty">Loading clips…</p></main>
+<section class="how">
+  <strong>Posting one</strong>
+  <ol>
+    <li>Tap <b>Get clip</b>, then <b>Share</b>, and pick TikTok.</li>
+    <li>In TikTok, add a sound, then the on-screen line with the text tool (Copy puts it on your clipboard).</li>
+    <li>Paste the caption and post. Tap <b>Mark posted</b> here so you know it's done.</li>
+  </ol>
+</section>
+<div id="toast" role="status"></div>
+<script>
+{
+const $ = (s, r = document) => r.querySelector(s);
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const blobs = {};
+let clips = [];
+const store = { get(k) { try { return localStorage.getItem(k); } catch { return null; } }, set(k, v) { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch {} } };
+let toastT;
+function toast(msg) { const t = $('#toast'); t.textContent = msg; t.classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('on'), 2200); }
+async function copy(text, what) {
+  try { await navigator.clipboard.writeText(text); toast(`${what} copied`); return true; } catch { toast('Copy failed: long-press the text instead'); return false; }
+}
+
+function card(c) {
+  const done = store.get('posted:' + c.id);
+  return `<article class="card${done ? ' done' : ''}" id="c-${esc(c.id)}">
+    <video src="${esc(c.file)}" poster="${esc(c.thumb)}" controls playsinline muted loop preload="none"></video>
+    <div class="body">
+      <h2>${esc(c.title)}</h2>
+      <div class="meta">${esc(c.duration)} s · ${esc(c.sizeMB)} MB${done ? ` · <span class="tick">posted ${esc(done)}</span>` : ''}</div>
+      ${c.line ? `<div class="txt"><div class="lab">On-screen line <button class="copy" data-copy="line">Copy</button></div><div class="val">${esc(c.line)}</div></div>` : ''}
+      ${c.caption ? `<div class="txt"><div class="lab">Caption <button class="copy" data-copy="caption">Copy</button></div><div class="val">${esc(c.caption)}</div></div>` : ''}
+      <div class="bar"><i></i></div>
+      <button class="primary" data-act="share">${blobs[c.id] ? 'Share' : 'Get clip'}</button>
+      <div class="row"><a class="btn" href="${esc(c.file)}" download="${esc(c.name)}">Save</a><button data-act="posted">${done ? 'Not posted' : 'Mark posted'}</button></div>
+    </div></article>`;
+}
+
+function render() {
+  $('#list').innerHTML = clips.length ? clips.map(card).join('') : '<p class="empty">No clips right now.</p>';
+}
+
+async function fetchClip(c, el) {
+  el.classList.add('loading');
+  const bar = $('.bar i', el), btn = $('[data-act=share]', el);
+  btn.disabled = true; btn.textContent = 'Getting clip…';
+  try {
+    const r = await fetch(c.file);
+    if (!r.ok) throw new Error(r.status);
+    const total = Number(r.headers.get('content-length')) || c.size || 0;
+    const reader = r.body.getReader(); const parts = []; let got = 0;
+    for (;;) { const { done, value } = await reader.read(); if (done) break; parts.push(value); got += value.length; if (total) bar.style.width = Math.min(100, got / total * 100) + '%'; btn.textContent = `Getting clip… ${(got / 1048576).toFixed(0)} MB`; }
+    blobs[c.id] = new File(parts, c.name, { type: 'video/mp4' });
+    btn.textContent = 'Share';
+  } catch (e) { btn.textContent = 'Get clip'; toast('Could not get the clip. Try again.'); }
+  btn.disabled = false; el.classList.remove('loading');
+}
+
+async function share(c) {
+  const f = blobs[c.id];
+  if (c.caption) { try { await navigator.clipboard.writeText(c.caption); } catch {} }
+  if (!navigator.canShare || !navigator.canShare({ files: [f] })) { toast('Sharing files is not supported here: use Save'); return; }
+  try { await navigator.share({ files: [f] }); } catch (e) { if (e.name !== 'AbortError') toast('Share failed: ' + e.message); }
+}
+
+$('#list').addEventListener('click', async (ev) => {
+  const b = ev.target.closest('button'); if (!b) return;
+  const el = b.closest('.card'); const c = clips.find((x) => 'c-' + x.id === el.id); if (!c) return;
+  if (b.dataset.copy) return copy(c[b.dataset.copy], b.dataset.copy === 'line' ? 'Line' : 'Caption');
+  if (b.dataset.act === 'share') return blobs[c.id] ? share(c) : fetchClip(c, el);
+  if (b.dataset.act === 'posted') {
+    const was = store.get('posted:' + c.id);
+    store.set('posted:' + c.id, was ? null : new Date().toLocaleDateString(undefined, { day: 'numeric', month: 'short' }));
+    render();
+  }
+});
+
+fetch('clips.json?v=' + Date.now()).then((r) => r.json()).then((d) => {
+  clips = d.clips || [];
+  $('#sub').textContent = `${clips.length} clip${clips.length === 1 ? '' : 's'} ready to post · updated ${new Date(d.updated).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })}`;
+  render();
+}).catch(() => { $('#list').innerHTML = '<p class="empty">Could not load the clip list.</p>'; });
+}
+</script>
+</body>
+</html>
